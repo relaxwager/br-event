@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BR CAPITAL — Event Calculator</title>
+<style>
+:root{--bg:#0b0e12;--panel:#131922;--panel2:#0e141b;--line:#25313d;--text:#eaf0f6;--muted:#91a0af;--green:#9cff57;--red:#ff6b6b;--blue:#77c7ff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#17212b,#0b0e12 55%);color:var(--text);font:15px/1.5 system-ui,Segoe UI,Arial}
+header{padding:25px 20px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap}
+.logo{font-weight:900;letter-spacing:2px;font-size:23px}.logo span{color:var(--green)}.sub{color:var(--muted);font-size:12px}
+main{max-width:1180px;margin:25px auto;padding:0 16px}.notice{border:1px solid #354333;background:#131c14;padding:12px 15px;border-radius:12px;color:#cde8bc;margin-bottom:18px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.card{background:linear-gradient(180deg,var(--panel),#10151b);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 10px 30px #0002}
+.card h2{margin:0 0 14px;font-size:18px}.full{grid-column:1/-1}
+label{display:block;color:var(--muted);font-size:12px;margin:8px 0 5px}
+input,select,button{font:inherit;border-radius:9px;border:1px solid var(--line);background:#0b1016;color:var(--text);padding:10px;width:100%;outline:none}
+input:focus,select:focus{border-color:var(--green)}button{cursor:pointer;background:var(--green);color:#10170b;border:0;font-weight:800;transition:.15s}button:hover{filter:brightness(1.08)}button.secondary{background:#26313c;color:var(--text)}button.danger{background:#452226;color:#ffd9d9}button.small{width:auto;padding:6px 10px;font-size:12px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.row3{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:10px}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.actions button{flex:1}
+.statgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}.stat{background:#0d1319;border:1px solid var(--line);padding:13px;border-radius:12px}.stat small{color:var(--muted);display:block}.stat strong{font-size:20px;color:var(--green)}
+.tablewrap{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:520px}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}th{font-size:12px;color:var(--muted)}td .small{white-space:nowrap}.empty{color:var(--muted);padding:14px 0}.pill{display:inline-block;background:#1b2a1b;color:var(--green);padding:3px 8px;border-radius:20px;font-size:12px}.muted{color:var(--muted)}.error{color:#ff9292}.success{color:var(--green)}.recipe-line{display:grid;grid-template-columns:1fr 90px;gap:8px;align-items:center;margin:7px 0}
+footer{text-align:center;color:#71808e;padding:30px 12px;font-size:12px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}.full{grid-column:auto}.statgrid{grid-template-columns:1fr}.row3{grid-template-columns:1fr 1fr}.logo{font-size:20px}}
+</style>
+</head>
+<body>
+<header>
+ <div><div class="logo">BR <span>CAPITAL</span></div><div class="sub">EVENT INVENTORY • TEST BUILD</div></div>
+ <span class="pill">Локальная версия</span>
+</header>
+<main>
+<div class="notice">Ивент-калькулятор BR CAPITAL. Игрушки и рецепт маленького набора встроены. Добавляй закупки и создавай наборы. Данные сохраняются в этом браузере.</div>
+<div class="statgrid">
+ <div class="stat"><small>Разновидностей игрушек</small><strong id="statTypes">0</strong></div>
+ <div class="stat"><small>Игрушек на складе</small><strong id="statQty">0</strong></div>
+ <div class="stat"><small>Создано наборов</small><strong id="statSets">0</strong></div>
+</div>
+<div class="grid">
+
+<section class="card">
+<h2>② Добавить закупку</h2>
+<label>Игрушка</label><select id="purchaseToy"></select>
+<div class="row"><div><label>Количество</label><input id="purchaseQty" type="number" min="1" step="1" placeholder="10"></div><div><label>Цена за 1 шт. (₽)</label><input id="purchasePrice" type="number" min="0" step="0.01" placeholder="15000"></div></div>
+<div class="actions"><button onclick="addPurchase()">Записать закупку</button></div>
+<p class="muted" id="purchaseHint"></p>
+</section>
+
+<section class="card">
+<h2>④ Создать набор</h2>
+<label>Рецепт</label><select id="craftRecipe"></select>
+<label>Количество наборов для крафта</label><input id="craftQty" type="number" min="1" step="1" value="1">
+<div class="actions"><button onclick="craft()">Создать набор(ы)</button></div>
+<div id="craftPreview" class="muted"></div><div id="maxCraftInfo" class="success"></div>
+</section>
+<section class="card full">
+<h2>⑤ Склад игрушек</h2><div id="inventory" class="tablewrap"></div>
+</section>
+<section class="card full">
+<h2>⑥ История крафтов</h2><div id="craftHistory" class="tablewrap"></div>
+</section>
+<section class="card full">
+<h2>⑦ История закупок</h2><div id="purchaseHistory" class="tablewrap"></div>
+<div class="actions"><button class="secondary" onclick="exportData()">Экспорт резервной копии JSON</button><button class="secondary" onclick="document.getElementById('importFile').click()">Импорт JSON</button><button class="danger" onclick="resetAll()">Очистить все данные</button></div>
+<input id="importFile" type="file" accept=".json,application/json" style="display:none" onchange="importData(event)">
+</section>
+</div>
+</main><footer>BR CAPITAL • Event Calculator • данные хранятся локально в браузере</footer>
+<script>
+const KEY='brcapital_event_test_v1';
+let state={toys:[],purchases:[],recipes:[],crafts:[],nextToy:1,nextPurchase:1,nextRecipe:1,nextCraft:1};
+function load(){try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&Array.isArray(x.toys))state=x}catch(e){}}
+function save(){localStorage.setItem(KEY,JSON.stringify(state));render()}
+function money(n){return Number(n||0).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽'}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function toy(id){return state.toys.find(t=>t.id===Number(id))}
+function stats(tid){let qty=0,cost=0;state.purchases.filter(p=>p.toyId===tid).forEach(p=>{qty+=p.qty;cost+=p.qty*p.price});state.crafts.forEach(c=>{(c.consumed||[]).filter(x=>x.toyId===tid).forEach(x=>{qty-=x.qty;cost-=x.cost})});return {qty,cost,avg:qty>0?cost/qty:0}}
+function addToy(){let name=document.getElementById('toyName').value.trim();if(!name)return alert('Введи название игрушки.');if(state.toys.some(t=>t.name.toLowerCase()===name.toLowerCase()))return alert('Такая разновидность уже есть.');state.toys.push({id:state.nextToy++,name});document.getElementById('toyName').value='';save()}
+function addPurchase(){let id=Number(purchaseToy.value),qty=Number(purchaseQty.value),price=Number(purchasePrice.value);if(!toy(id))return alert('Сначала добавь игрушку в каталог.');if(!Number.isInteger(qty)||qty<1||!Number.isFinite(price)||price<0)return alert('Проверь количество и цену.');state.purchases.push({id:state.nextPurchase++,toyId:id,qty,price,date:new Date().toISOString()});purchaseQty.value='';purchasePrice.value='';save()}
+function saveRecipe(){let name=recipeName.value.trim();if(!name)return alert('Укажи название рецепта.');let ingredients=[];document.querySelectorAll('[data-recipe-toy]').forEach(inp=>{let qty=Number(inp.value);if(qty>0)ingredients.push({toyId:Number(inp.dataset.recipeToy),qty})});if(!ingredients.length)return alert('Укажи хотя бы одну игрушку в рецепте.');let existing=state.recipes.find(r=>r.name.toLowerCase()===name.toLowerCase());if(existing){existing.ingredients=ingredients}else state.recipes.push({id:state.nextRecipe++,name,ingredients});recipeMessage.textContent='Рецепт сохранён.';save()}
+function recipeById(id){return state.recipes.find(r=>r.id===Number(id))}
+function craft(){let r=recipeById(craftRecipe.value),count=Number(craftQty.value);if(!r)return alert('Сначала создай и сохрани рецепт.');if(!Number.isInteger(count)||count<1)return alert('Количество наборов должно быть целым числом от 1.');let need=r.ingredients.map(i=>({toyId:i.toyId,qty:i.qty*count}));let shortage=[];need.forEach(n=>{let s=stats(n.toyId);if(s.qty<n.qty)shortage.push(`${toy(n.toyId)?.name||'Игрушка'}: не хватает ${n.qty-s.qty} шт.`)});if(shortage.length)return alert('Недостаточно игрушек:\n'+shortage.join('\n'));let consumed=need.map(n=>{let s=stats(n.toyId);return {toyId:n.toyId,qty:n.qty,cost:n.qty*s.avg}});let total=consumed.reduce((a,x)=>a+x.cost,0);state.crafts.push({id:state.nextCraft++,recipeId:r.id,recipeName:r.name,count,totalCost:total,unitCost:total/count,consumed,date:new Date().toISOString()});craftQty.value=1;save()}
+function undoCraft(id){if(!confirm('Отменить этот крафт? Игрушки будут возвращены, а себестоимость пересчитана.'))return;state.crafts=state.crafts.filter(c=>c.id!==id);save()}
+function render(){renderToySelects();renderRecipes();renderInventory();renderCrafts();renderPurchases();renderStats();renderPreview()}
+function renderToySelects(){purchaseToy.innerHTML=state.toys.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')||'<option value="">Сначала добавь игрушку</option>'}
+function renderToyList(){toyList.innerHTML=state.toys.length?`<table><tr><th>Игрушка</th><th>Средняя закупка</th><th>Остаток</th></tr>${state.toys.map(t=>{let s=stats(t.id);return `<tr><td>${esc(t.name)}</td><td>${money(s.avg)}</td><td>${s.qty}</td></tr>`}).join('')}</table>`:'<p class="empty">Каталог пока пуст.</p>'}
+function renderRecipeFields(){let holder=recipeFields;let old={};holder.querySelectorAll('[data-recipe-toy]').forEach(i=>old[i.dataset.recipeToy]=i.value);holder.innerHTML=state.toys.length?state.toys.map(t=>`<div class="recipe-line"><span>${esc(t.name)}</span><input data-recipe-toy="${t.id}" type="number" min="0" step="1" value="${old[t.id]||''}" placeholder="шт. на набор"></div>`).join(''):'<p class="empty">Сначала добавь игрушки в каталог.</p>'}
+function renderRecipes(){let selected=craftRecipe.value;craftRecipe.innerHTML=state.recipes.map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('')||'<option value="">Нет сохранённых рецептов</option>';if(state.recipes.some(r=>String(r.id)===selected))craftRecipe.value=selected}
+function renderInventory(){inventory.innerHTML=state.toys.length?`<table><tr><th>Игрушка</th><th>Закуплено</th><th>Списано</th><th>Остаток</th><th>Остаточная стоимость</th><th>Средняя цена</th></tr>${state.toys.map(t=>{let bought=state.purchases.filter(p=>p.toyId===t.id).reduce((a,p)=>a+p.qty,0),s=stats(t.id),used=bought-s.qty;return `<tr><td>${esc(t.name)}</td><td>${bought}</td><td>${used}</td><td><b>${s.qty}</b></td><td>${money(s.cost)}</td><td>${money(s.avg)}</td></tr>`}).join('')}</table>`:'<p class="empty">Нет игрушек.</p>'}
+function renderCrafts(){craftHistory.innerHTML=state.crafts.length?`<table><tr><th>№</th><th>Набор</th><th>Количество</th><th>Себестоимость 1</th><th>Всего</th><th>Дата</th><th></th></tr>${[...state.crafts].reverse().map(c=>`<tr><td>${c.id}</td><td>${esc(c.recipeName)}</td><td>${c.count}</td><td>${money(c.unitCost)}</td><td>${money(c.totalCost)}</td><td>${new Date(c.date).toLocaleString('ru-RU')}</td><td><button class="small danger" onclick="undoCraft(${c.id})">Отменить</button></td></tr>`).join('')}</table>`:'<p class="empty">Крафтов ещё нет.</p>'}
+function renderPurchases(){
+purchaseHistory.innerHTML=state.purchases.length?`<table><tr><th>Игрушка</th><th>Количество</th><th>Цена/шт.</th><th>Сумма</th><th>Дата</th><th>Действие</th></tr>${[...state.purchases].reverse().map(p=>`<tr><td>${esc(toy(p.toyId)?.name||'Удалённая игрушка')}</td><td>${p.qty}</td><td>${money(p.price)}</td><td>${money(p.qty*p.price)}</td><td>${new Date(p.date).toLocaleString('ru-RU')}</td><td><button class="small danger" onclick="deletePurchase(${p.id})">Удалить</button></td></tr>`).join('')}</table>`:'<p class="empty">Закупок ещё нет.</p>'}
+function deletePurchase(id){
+ const p=state.purchases.find(x=>x.id===id); if(!p)return;
+ const totalBought=state.purchases.filter(x=>x.toyId===p.toyId).reduce((a,x)=>a+x.qty,0);
+ const totalUsed=state.crafts.reduce((a,c)=>a+(c.consumed||[]).filter(x=>x.toyId===p.toyId).reduce((b,x)=>b+x.qty,0),0);
+ if(totalBought-p.qty<totalUsed){alert('Нельзя удалить закупку: часть этого количества уже использована в крафте. Сначала отмените соответствующий крафт.');return}
+ if(!confirm('Удалить эту закупку?'))return;
+ state.purchases=state.purchases.filter(x=>x.id!==id);save();
+}
+function renderStats(){statTypes.textContent=state.toys.length;statQty.textContent=state.toys.reduce((a,t)=>a+Math.max(0,stats(t.id).qty),0);statSets.textContent=state.crafts.reduce((a,c)=>a+c.count,0)}
+function renderPreview(){
+let r=recipeById(craftRecipe.value),n=Number(craftQty.value)||1;
+if(!r){craftPreview.textContent='Рецепт не найден.';maxCraftInfo.textContent='';return}
+let maxSets=r.ingredients.length?Math.min(...r.ingredients.map(i=>Math.floor(Math.max(0,stats(i.toyId).qty)/i.qty))):0;
+maxCraftInfo.innerHTML=`<b>Максимум можно создать сейчас: ${maxSets} набор(ов)</b>`;
+let lines=r.ingredients.map(i=>{let st=stats(i.toyId);return `${toy(i.toyId)?.name||'?'}: нужно ${i.qty*n}, доступно ${st.qty}`});
+let unit=r.ingredients.reduce((a,i)=>a+i.qty*stats(i.toyId).avg,0);
+craftPreview.innerHTML=lines.map(esc).join('<br>')+`<br><b>Средняя себестоимость одного набора: ${money(unit)}</b>`;
+}
+function exportData(){let blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='br-capital-event-backup.json';a.click();URL.revokeObjectURL(a.href)}
+function importData(e){let f=e.target.files[0];if(!f)return;let reader=new FileReader();reader.onload=()=>{try{let x=JSON.parse(reader.result);if(!Array.isArray(x.toys)||!Array.isArray(x.purchases)||!Array.isArray(x.recipes)||!Array.isArray(x.crafts))throw Error();state=x;save();alert('Импорт завершён.')}catch(err){alert('Файл не распознан как резервная копия калькулятора.')}};reader.readAsText(f);e.target.value=''}
+function resetAll(){if(!confirm('Точно удалить все игрушки, закупки, рецепты и крафты из этого браузера?'))return;state={toys:[],purchases:[],recipes:[],crafts:[],nextToy:1,nextPurchase:1,nextRecipe:1,nextCraft:1};seedDefaults();save()}
+function seedDefaults(){
+const names=["Игрушка ромб","Игрушка шарик","Игрушка шишка","Игрушка космонавт","Игрушка избушка","Игрушка белочка"];
+names.forEach(name=>{if(!state.toys.some(t=>t.name===name))state.toys.push({id:state.nextToy++,name})});
+if(!state.recipes.some(r=>r.name==="Маленький набор")){
+state.recipes.push({id:state.nextRecipe++,name:"Маленький набор",ingredients:[
+{toyId:state.toys.find(t=>t.name==="Игрушка ромб").id,qty:3},
+{toyId:state.toys.find(t=>t.name==="Игрушка шарик").id,qty:3},
+{toyId:state.toys.find(t=>t.name==="Игрушка шишка").id,qty:1},
+{toyId:state.toys.find(t=>t.name==="Игрушка космонавт").id,qty:1}
+]});
+}
+localStorage.setItem(KEY,JSON.stringify(state));
+}
+load();seedDefaults();render();
+document.getElementById('craftRecipe').addEventListener('change',renderPreview);document.getElementById('craftQty').addEventListener('input',renderPreview);
+</script>
+</body>
+</html>
