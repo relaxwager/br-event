@@ -21,14 +21,31 @@ input:focus,select:focus{border-color:var(--green)}button{cursor:pointer;backgro
 footer{text-align:center;color:#71808e;padding:30px 12px;font-size:12px}
 @media(max-width:760px){.grid{grid-template-columns:1fr}.full{grid-column:auto}.statgrid{grid-template-columns:1fr}.row3{grid-template-columns:1fr 1fr}.logo{font-size:20px}}
 </style>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
 <header>
  <div><div class="logo">BR <span>CAPITAL</span></div><div class="sub">EVENT INVENTORY • TEST BUILD</div></div>
- <span class="pill">Локальная версия</span>
+ <span class="pill" id="cloudBadge">Облачная версия</span>
 </header>
 <main>
-<div class="notice">Ивент-калькулятор BR CAPITAL. Игрушки и рецепт маленького набора встроены. Добавляй закупки и создавай наборы. Данные сохраняются в этом браузере.</div>
+<section class="card" id="authPanel" style="max-width:520px;margin:35px auto">
+ <h2>Вход в BR CAPITAL</h2>
+ <p class="muted">Войди или создай аккаунт. Данные каждого пользователя хранятся отдельно.</p>
+ <label>Email</label><input id="authEmail" type="email" autocomplete="email" placeholder="name@example.com">
+ <label>Пароль</label><input id="authPassword" type="password" autocomplete="current-password" placeholder="Не менее 6 символов">
+ <div class="actions">
+  <button onclick="signIn()">Войти</button>
+  <button class="secondary" onclick="signUp()">Регистрация</button>
+ </div>
+ <p id="authMessage" class="muted" aria-live="polite"></p>
+</section>
+<div id="appPanel" hidden>
+<div class="notice">Ивент-калькулятор BR CAPITAL. Данные сохраняются в облаке и доступны после входа в аккаунт.</div>
+<div class="actions" style="justify-content:flex-end;margin-bottom:12px">
+ <span class="muted" id="signedInAs"></span>
+ <button class="secondary small" onclick="signOut()">Выйти</button>
+</div>
 <div class="statgrid">
  <div class="stat"><small>Разновидностей игрушек</small><strong id="statTypes">0</strong></div>
  <div class="stat"><small>Игрушек на складе</small><strong id="statQty">0</strong></div>
@@ -63,12 +80,99 @@ footer{text-align:center;color:#71808e;padding:30px 12px;font-size:12px}
 <input id="importFile" type="file" accept=".json,application/json" style="display:none" onchange="importData(event)">
 </section>
 </div>
-</main><footer>BR CAPITAL • Event Calculator • данные хранятся локально в браузере</footer>
+</div>
+</main><footer>BR CAPITAL • Event Calculator • облачное хранение Supabase</footer>
 <script>
-const KEY='brcapital_event_test_v1';
+const SUPABASE_URL='https://vpalkoyasysbqbtljbgn.supabase.co';
+const SUPABASE_ANON_KEY='sb_publishable_vlSAzmux7vYsT_PIY8v-jQ_817iimo8';
+const supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+let currentUser=null;
+let cloudSaveTimer=null;
 let state={toys:[],purchases:[],recipes:[],crafts:[],nextToy:1,nextPurchase:1,nextRecipe:1,nextCraft:1};
-function load(){try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&Array.isArray(x.toys))state=x}catch(e){}}
-function save(){localStorage.setItem(KEY,JSON.stringify(state));render()}
+
+function setAuthMessage(message,isError=false){
+ const el=document.getElementById('authMessage');
+ el.textContent=message;
+ el.className=isError?'error':'success';
+}
+function setCloudMessage(message,isError=false){
+ const el=document.getElementById('cloudBadge');
+ el.textContent=message;
+ el.style.color=isError?'#ff9292':'var(--green)';
+}
+function validAuthInput(){
+ const email=document.getElementById('authEmail').value.trim();
+ const password=document.getElementById('authPassword').value;
+ if(!email||!password){setAuthMessage('Введи email и пароль.',true);return null}
+ if(password.length<6){setAuthMessage('Пароль должен содержать минимум 6 символов.',true);return null}
+ return {email,password};
+}
+async function signUp(){
+ const input=validAuthInput(); if(!input)return;
+ setAuthMessage('Создаём аккаунт…');
+ const {data,error}=await supabaseClient.auth.signUp(input);
+ if(error){setAuthMessage(error.message,true);return}
+ if(data.session){await activateSession(data.session)}
+ else{setAuthMessage('Аккаунт создан. Проверь почту и подтверди email, затем войди.')}
+}
+async function signIn(){
+ const input=validAuthInput(); if(!input)return;
+ setAuthMessage('Входим…');
+ const {data,error}=await supabaseClient.auth.signInWithPassword(input);
+ if(error){setAuthMessage(error.message,true);return}
+ await activateSession(data.session);
+}
+async function signOut(){
+ await supabaseClient.auth.signOut();
+ currentUser=null;
+ document.getElementById('appPanel').hidden=true;
+ document.getElementById('authPanel').hidden=false;
+ setCloudMessage('Облачная версия');
+ setAuthMessage('Ты вышел из аккаунта.');
+}
+async function activateSession(session){
+ if(!session?.user)return;
+ currentUser=session.user;
+ document.getElementById('authPanel').hidden=true;
+ document.getElementById('appPanel').hidden=false;
+ document.getElementById('signedInAs').textContent='Вошёл: '+currentUser.email;
+ setCloudMessage('Загружаем данные…');
+ const {data,error}=await supabaseClient.from('user_calculators')
+   .select('data').eq('user_id',currentUser.id).maybeSingle();
+ if(error){setCloudMessage('Ошибка загрузки',true);alert('Не удалось загрузить данные из облака: '+error.message);return}
+ if(data?.data && Array.isArray(data.data.toys)){
+   state=data.data;
+ }else{
+   state={toys:[],purchases:[],recipes:[],crafts:[],nextToy:1,nextPurchase:1,nextRecipe:1,nextCraft:1};
+   seedDefaults();
+   await saveCloudNow();
+ }
+ render();
+ setCloudMessage('Синхронизация включена');
+}
+async function saveCloudNow(){
+ if(!currentUser)return;
+ setCloudMessage('Сохраняем…');
+ const {error}=await supabaseClient.from('user_calculators').upsert({
+   user_id:currentUser.id,data:state,updated_at:new Date().toISOString()
+ },{onConflict:'user_id'});
+ if(error){setCloudMessage('Ошибка сохранения',true);console.error(error);return}
+ setCloudMessage('Сохранено в облаке');
+}
+function load(){/* Данные загружаются из облака после входа. */}
+function save(){
+ render();
+ if(!currentUser)return;
+ clearTimeout(cloudSaveTimer);
+ setCloudMessage('Есть несохранённые изменения…');
+ cloudSaveTimer=setTimeout(saveCloudNow,350);
+}
+supabaseClient.auth.getSession().then(({data})=>{
+ if(data.session)activateSession(data.session);
+});
+supabaseClient.auth.onAuthStateChange((event,session)=>{
+ if(event==='SIGNED_OUT'){currentUser=null;document.getElementById('appPanel').hidden=true;document.getElementById('authPanel').hidden=false}
+});
 function money(n){return Number(n||0).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽'}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function toy(id){return state.toys.find(t=>t.id===Number(id))}
@@ -120,9 +224,9 @@ state.recipes.push({id:state.nextRecipe++,name:"Маленький набор",i
 {toyId:state.toys.find(t=>t.name==="Игрушка космонавт").id,qty:1}
 ]});
 }
-localStorage.setItem(KEY,JSON.stringify(state));
+
 }
-load();seedDefaults();render();
+load();
 document.getElementById('craftRecipe').addEventListener('change',renderPreview);document.getElementById('craftQty').addEventListener('input',renderPreview);
 </script>
 </body>
